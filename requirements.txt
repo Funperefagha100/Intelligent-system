@@ -1,0 +1,17 @@
+pandas
+numpy
+streamlit
+networkx
+pyvis
+scikit-learn
+rapidfuzz
+folium
+streamlit-folium
+SQLAlchemy
+bcrypt
+cryptography
+reportlab
+pdfplumber
+openpyxl
+python-dateutil
+pytest
