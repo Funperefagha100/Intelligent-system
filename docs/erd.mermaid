@@ -1,1 +1,134 @@
-%% paste erd.mermaid here
+erDiagram
+    users ||--o{ cases : creates
+    users ||--o{ case_access : "granted to"
+    cases ||--o{ case_access : restricts
+    users ||--o{ audit_log : performs
+    cases ||--o{ audit_log : "logged in"
+    cases ||--o{ source_files : holds
+    users ||--o{ source_files : uploads
+    source_files ||--o{ cdr_records : "traces to"
+    source_files ||--o{ transactions : "traces to"
+    source_files ||--o{ rejected_rows : "rows refused"
+    source_files ||--o{ duplicate_rows : "copies removed"
+    cases ||--o{ cdr_records : contains
+    cases ||--o{ transactions : contains
+    cases ||--o{ accounts : lists
+    cell_sites ||--o{ cdr_records : "located at"
+    cases ||--o{ entities : identifies
+    cases ||--o{ subscriber_registrations : records
+    entities ||--o{ match_candidates : "entity_a / entity_b"
+    users ||--o{ match_candidates : reviews
+    entities ||--o{ flags : "flagged"
+    cases ||--o{ flags : raises
+    cases ||--o{ reports : produces
+    users ||--o{ reports : generates
+
+    users {
+        int user_id PK
+        text username
+        text password_hash
+        text role
+    }
+    cases {
+        int case_id PK
+        text case_ref
+        text title
+        text status
+        int created_by FK
+    }
+    case_access {
+        int case_id PK
+        int user_id PK
+    }
+    audit_log {
+        int log_id PK
+        int user_id FK
+        int case_id FK
+        text action
+        text logged_at
+    }
+    source_files {
+        int file_id PK
+        int case_id FK
+        text file_type
+        text sha256
+        text storage_path
+        text validation_status
+    }
+    cell_sites {
+        text site_id PK
+        real latitude
+        real longitude
+    }
+    cdr_records {
+        int cdr_id PK
+        int file_id FK
+        int source_row
+        text a_number
+        text b_number
+        text start_time
+        text imei
+        text imsi
+        text cell_site_id FK
+    }
+    transactions {
+        int txn_id PK
+        int file_id FK
+        int source_row
+        text sender_account
+        text beneficiary_account
+        real amount_ngn
+        text txn_time
+    }
+    accounts {
+        int account_id PK
+        int case_id FK
+        text account_number
+        text holder_name
+    }
+    entities {
+        int entity_id PK
+        int case_id FK
+        text entity_type
+        text value
+    }
+    subscriber_registrations {
+        int reg_id PK
+        text msisdn
+        text subscriber_name
+        text valid_from
+        text valid_to
+    }
+    match_candidates {
+        int match_id PK
+        int entity_a FK
+        int entity_b FK
+        text tier
+        real score
+        text status
+    }
+    flags {
+        int flag_id PK
+        int entity_id FK
+        text flag_type
+        real score
+        text review_status
+    }
+    reports {
+        int report_id PK
+        int case_id FK
+        text analysis_mode
+        text file_path
+    }
+    rejected_rows {
+        int reject_id PK
+        int file_id FK
+        int source_row
+        text reason
+        text raw_json
+    }
+    duplicate_rows {
+        int file_id PK
+        int source_row PK
+        int duplicate_of
+    }
