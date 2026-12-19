@@ -140,6 +140,21 @@ CREATE TABLE match_candidates (
     CHECK (entity_a <> entity_b)
 );
 
+-- Links that come from outside the data: bank/telco KYC records, or an investigator's own finding
+-- (for example "this account belongs to this phone number"). Never created by the system itself.
+CREATE TABLE entity_links (
+    link_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id        INTEGER NOT NULL REFERENCES cases(case_id) ON DELETE CASCADE,
+    entity_a       INTEGER NOT NULL REFERENCES entities(entity_id),
+    entity_b       INTEGER NOT NULL REFERENCES entities(entity_id),
+    link_type      TEXT NOT NULL CHECK (link_type IN ('KYC','INVESTIGATOR')),
+    note           TEXT,
+    created_by     INTEGER REFERENCES users(user_id),
+    created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    CHECK (entity_a <> entity_b),
+    UNIQUE (case_id, entity_a, entity_b, link_type)
+);
+
 -- ---------- Outputs ----------
 CREATE TABLE flags (
     flag_id        INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -294,3 +294,13 @@ def persist_flags(conn, case_id: int, flags: list, user_id: int | None = None) -
         conn.executemany("INSERT INTO flags (case_id, flag_type, entity_id, score, details) VALUES (?,?,?,?,?)", rows)
         log_action(conn, user_id, case_id, "run_analysis", f"{len(rows)} flags stored")
     return len(rows)
+
+
+def review_flag(conn, flag_id: int, user_id: int, status: str) -> None:
+    """Investigator verdict on a flag: 'relevant', 'not_relevant' or 'unreviewed'."""
+    if status not in ("relevant", "not_relevant", "unreviewed"):
+        raise ValueError("status must be relevant, not_relevant or unreviewed")
+    with conn:
+        row = conn.execute("SELECT case_id FROM flags WHERE flag_id=?", (flag_id,)).fetchone()
+        conn.execute("UPDATE flags SET review_status=? WHERE flag_id=?", (status, flag_id))
+        log_action(conn, user_id, row["case_id"], "review_flag", f"flag {flag_id}: {status}")

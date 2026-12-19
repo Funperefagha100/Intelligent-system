@@ -376,6 +376,13 @@ def main():
     t, txn_dups, txn_bad = add_noise(t, a.seed + 10, "amount_ngn", 0.003)
     t.to_csv(data / "transactions_messy.csv", index=False, encoding="utf-8")
 
+    # KYC-style links (account <-> current phone number) for about half of the people.
+    # Uses its own random stream so every other file stays identical for a given seed.
+    rng = random.Random(a.seed + 7)
+    kyc = [{"account_number": p["acct"]["account_number"], "msisdn": p["ids"][-1]["msisdn"], "source": "KYC"}
+           for p in g.people if rng.random() < 0.5]
+    pd.DataFrame(kyc).to_csv(data / "kyc_links.csv", index=False)
+
     # evaluation-only files
     g.key["accounts_by_person"] = key_accounts.to_dict("records")
     (ev / "answer_key.json").write_text(json.dumps(g.key, indent=2, default=str))

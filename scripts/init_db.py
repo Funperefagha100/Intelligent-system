@@ -15,7 +15,7 @@ import pandas as pd  # noqa: E402
 from app.core.db import init_db  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.ingestion.loader import (create_case, ingest_upload, load_accounts, load_cell_sites,  # noqa: E402
-                                  load_subscriber_registrations)
+                                  load_kyc_links, load_subscriber_registrations)
 
 USERS = [("admin", "admin"), ("supervisor1", "supervisor"), ("investigator1", "investigator")]
 
@@ -55,6 +55,8 @@ def main():
                 load_subscriber_registrations(conn, cid, pd.read_csv(ref / "subscriber_registrations.csv",
                                                                      dtype=str, keep_default_na=False))
                 print("Loaded accounts and subscriber registrations into DEMO-001")
+                if (ref / "kyc_links.csv").exists():
+                    print("KYC links:", load_kyc_links(conn, cid, pd.read_csv(ref / "kyc_links.csv", dtype=str), uid))
     print("Database ready.")
 
 

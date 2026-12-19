@@ -24,7 +24,9 @@ import pandas as pd
 from app.core import config
 from app.core.audit import log_action
 from app.core.security import decrypt_bytes, encrypt_bytes
-from app.ingestion.standardize import StandardizationReport, standardize, standardize_account
+from app.ingestion.standardize import (StandardizationReport, standardize, standardize_account,  # noqa: E402
+                                       standardize_phone)
+from app.matching.entities import build_entities, entity_ids
 from app.ingestion.validate import ValidationResult, validate_upload
 
 
@@ -177,3 +179,39 @@ def load_subscriber_registrations(conn, case_id: int, df: pd.DataFrame) -> int:
                          "VALUES (?,?,?,?,?)",
                          _rows(df, ["case_id", "msisdn", "subscriber_name", "valid_from", "valid_to"]))
     return len(df)
+
+
+# ------------------------------------------------------------------ links from outside the data
+def load_kyc_links(conn, case_id: int, df: pd.DataFrame, user_id=None) -> dict:
+    """Load account <-> phone-number links from KYC records (columns: account_number, msisdn).
+    Links to identifiers that do not appear in this case's data are skipped and counted."""
+    build_entities(conn, case_id)
+    nums, accts = entity_ids(conn, case_id, "MSISDN"), entity_ids(conn, case_id, "ACCOUNT")
+    rows, skipped = [], 0
+    for acc, num in df[["account_number", "msisdn"]].itertuples(index=False, name=None):
+        a, m = standardize_account(acc), standardize_phone(num)
+        if a in accts and m in nums:
+            rows.append((case_id, nums[m], accts[a], "KYC", "KYC record", user_id))
+        else:
+            skipped += 1
+    with conn:
+        conn.executemany("INSERT OR IGNORE INTO entity_links (case_id, entity_a, entity_b, link_type, note, created_by) "
+                         "VALUES (?,?,?,?,?,?)", rows)
+        log_action(conn, user_id, case_id, "load_kyc_links", f"{len(rows)} links, {skipped} skipped")
+    return {"loaded": len(rows), "skipped": skipped}
+
+
+def add_investigator_link(conn, case_id: int, user_id: int, value_a: str, value_b: str, note: str = "") -> bool:
+    """Record a link the investigator established (for example from a bank reply). Returns False if either
+    identifier is not an entity in this case."""
+    def find(v):
+        r = conn.execute("SELECT entity_id FROM entities WHERE case_id=? AND value=?", (case_id, v)).fetchone()
+        return r[0] if r else None
+    a, b = find(value_a), find(value_b)
+    if a is None or b is None or a == b:
+        return False
+    with conn:
+        conn.execute("INSERT OR IGNORE INTO entity_links (case_id, entity_a, entity_b, link_type, note, created_by) "
+                     "VALUES (?,?,?,?,?,?)", (case_id, a, b, "INVESTIGATOR", note, user_id))
+        log_action(conn, user_id, case_id, "add_link", f"{value_a} <-> {value_b}: {note}")
+    return True

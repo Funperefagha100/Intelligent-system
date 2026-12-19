@@ -19,6 +19,7 @@ erDiagram
     entities ||--o{ match_candidates : "entity_a / entity_b"
     users ||--o{ match_candidates : reviews
     entities ||--o{ flags : "flagged"
+    entities ||--o{ entity_links : "linked by"
     cases ||--o{ flags : raises
     cases ||--o{ reports : produces
     users ||--o{ reports : generates
@@ -131,4 +132,11 @@ erDiagram
         int file_id PK
         int source_row PK
         int duplicate_of
+    }
+    entity_links {
+        int link_id PK
+        int entity_a FK
+        int entity_b FK
+        text link_type
+        text note
     }

@@ -264,3 +264,12 @@ def review_match(conn, match_id: int, user_id: int, accept: bool) -> None:
         conn.execute("UPDATE match_candidates SET status=?, reviewed_by=?, reviewed_at=datetime('now') "
                      "WHERE match_id=?", ("accepted" if accept else "rejected", user_id, match_id))
         log_action(conn, user_id, row["case_id"], "verify_match", f"match {match_id}: {'accepted' if accept else 'rejected'}")
+
+
+def reset_match(conn, match_id: int, user_id: int) -> None:
+    """Undo an accept/reject: the pair goes back to the review queue."""
+    with conn:
+        row = conn.execute("SELECT case_id FROM match_candidates WHERE match_id=?", (match_id,)).fetchone()
+        conn.execute("UPDATE match_candidates SET status='pending', reviewed_by=NULL, reviewed_at=NULL WHERE match_id=?",
+                     (match_id,))
+        log_action(conn, user_id, row["case_id"], "verify_match", f"match {match_id}: returned to review")
