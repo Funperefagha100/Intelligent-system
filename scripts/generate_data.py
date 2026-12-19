@@ -218,11 +218,14 @@ class Gen:
         x = random.choice([p for p in self.people if p["net"] is None])
         d = self.start + timedelta(days=random.randint(45, 70))
         x_old, m_old = self.ident_at(x, d), self.ident_at(m, d)
-        x["ids"].append(self.new_ids(d, imei=x_old["imei"]))  # innocent subscriber moves to a new number
+        x_new = self.new_ids(d, imei=x_old["imei"])
+        x["ids"].append(x_new)  # innocent subscriber moves to a new number
         m["ids"].append({"from": d, "msisdn": x_old["msisdn"], "imsi": self.uniq(lambda: "62120" + digits(10)),
                          "imei": m_old["imei"]})  # network member takes over the old number
         self.key["scenarios"].append({"type": "REUSED_NUMBER", "network": nid, "msisdn": x_old["msisdn"],
-                                      "previous_subscriber": x["pid"], "new_subscriber": m["pid"], "change_time": str(d)})
+                                      "previous_subscriber": x["pid"], "new_subscriber": m["pid"], "change_time": str(d),
+                                      "previous_subscriber_new_msisdn": x_new["msisdn"],
+                                      "new_subscriber_old_msisdn": m_old["msisdn"]})
 
     def fund_trail(self, nid, n):
         mules = random.sample([p for p in self.people if p["net"] is None], 2)
@@ -243,7 +246,9 @@ class Gen:
         row = self.pay(self.acct(n["boss"]), self.acct(n["handlers"][0]), random.randint(6000, 15000) * 1000,
                        t, "Bank transfer", "")
         self.key["scenarios"].append({"type": "CALL_BURST_BEFORE_TRANSFER", "network": nid, "calls_in_24h": count,
-                                      "transfer": row})
+                                      "transfer": row, "burst_end": str(t),
+                                      "numbers": [self.ident_at(n["boss"], t)["msisdn"],
+                                                  self.ident_at(n["handlers"][0], t)["msisdn"]]})
 
     def structuring(self, nid, n):
         t = self.start + timedelta(days=random.randint(10, 75), hours=9)
@@ -254,6 +259,25 @@ class Gen:
                                  t + timedelta(hours=random.randint(0, 72)), "Cash deposit", ""))
         self.key["scenarios"].append({"type": "STRUCTURING", "network": nid, "illustrative_threshold": REPORT_THRESHOLD,
                                       "deposits": rows})
+
+    def finalize_key(self):
+        """Ground truth: every case where one person moved to a different number (same handset)."""
+        ch = []
+        for p in self.people:
+            for old, new in zip(p["ids"], p["ids"][1:]):
+                if old["msisdn"] != new["msisdn"]:
+                    ch.append({"pid": p["pid"], "old_msisdn": old["msisdn"], "new_msisdn": new["msisdn"],
+                               "imei": old["imei"], "time": str(new["from"])})
+        self.key["identity_changes"] = ch
+        by_pid = {p["pid"]: p for p in self.people}
+        accts = {}
+        for a in self.accounts:
+            accts.setdefault(a["pid"], []).append(a["account_number"])
+        for net in self.key["networks"]:
+            for m in net["members"]:
+                p = by_pid[m["pid"]]
+                m["msisdns"] = [e["msisdn"] for e in p["ids"]]
+                m["accounts"] = accts.get(m["pid"], [])
 
     # ---------- reference tables ----------
     def registrations(self):
@@ -312,6 +336,7 @@ def main():
     g.plant()
     g.background(a.calls, a.txns)
     g.activity()
+    g.finalize_key()
 
     cdr = pd.DataFrame(g.cdr).sort_values("start_time").reset_index(drop=True)
     txn = pd.DataFrame(g.txn).sort_values("txn_time").reset_index(drop=True)
