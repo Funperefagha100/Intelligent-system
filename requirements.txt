@@ -5,9 +5,9 @@ networkx
 pyvis
 scikit-learn
 rapidfuzz
+matplotlib
 folium
 streamlit-folium
-SQLAlchemy
 bcrypt
 cryptography
 reportlab

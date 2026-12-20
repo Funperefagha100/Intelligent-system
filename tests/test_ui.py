@@ -1,43 +1,15 @@
 """Headless tests of the Streamlit screens (streamlit.testing.v1.AppTest) and of login/access rules."""
-import os
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from app.core import auth, config
+from app.core import auth
 from app.core.db import connect
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ["1_Cases", "2_Upload", "3_Data_Review", "4_Entity_Matching", "5_Analysis", "6_Network_Graph", "7_Flags", "10_Audit_Log"]
-
-
-@pytest.fixture(scope="session")
-def base_env(tmp_path_factory):
-    d = tmp_path_factory.mktemp("uibase")
-    env = {k: v for k, v in os.environ.items() if k != "INVESTIGATOR_KEY"}
-    env.update(INVESTIGATOR_DB=str(d / "t.db"), INVESTIGATOR_STORAGE=str(d / "store"),
-               INVESTIGATOR_KEY_FILE=str(d / "k.key"), PYTHONPATH=str(ROOT))
-    run = lambda *a: subprocess.run([sys.executable, *a], cwd=ROOT, env=env, check=True, capture_output=True)  # noqa: E731
-    run("scripts/generate_data.py", "--people", "120", "--calls", "2500", "--txns", "800", "--out", str(d / "syn"))
-    run("scripts/init_db.py", "--reset", "--reference", str(d / "syn" / "data"), "--demo")
-    return d
-
-
-@pytest.fixture
-def env(base_env, tmp_path, monkeypatch):
-    """A private copy of the prepared database per test, so tests cannot affect each other."""
-    shutil.copy(base_env / "t.db", tmp_path / "t.db")
-    shutil.copytree(base_env / "store", tmp_path / "store")
-    shutil.copy(base_env / "k.key", tmp_path / "k.key")
-    monkeypatch.delenv("INVESTIGATOR_KEY", raising=False)
-    monkeypatch.setattr(config, "DB_PATH", tmp_path / "t.db")
-    monkeypatch.setattr(config, "STORAGE_DIR", tmp_path / "store")
-    monkeypatch.setattr(config, "KEY_PATH", tmp_path / "k.key")
-    return tmp_path
+PAGES = ["1_Cases", "2_Upload", "3_Data_Review", "4_Entity_Matching", "5_Analysis", "6_Network_Graph", "7_Flags",
+         "8_Map", "9_Reports", "10_Audit_Log"]
 
 
 def _user(role):
@@ -192,3 +164,30 @@ def test_cases_screen_creates_a_case(env):
     next(b for b in at.button if b.label == "Create case").click().run()
     assert not at.exception
     assert connect().execute("SELECT title FROM cases WHERE case_ref='TEST-001'").fetchone()["title"] == "Created from a test"
+
+
+def test_reports_screen_generates_and_lists_a_pdf(env):
+    at = page("9_Reports")
+    at.button(key="gen_report").click().run()
+    assert not at.exception and at.success
+    row = connect().execute("SELECT file_path, analysis_mode FROM reports").fetchone()
+    assert Path(row["file_path"]).read_bytes().startswith(b"%PDF") and row["analysis_mode"] == "COMBINED"
+    at.run()
+    assert any(b.key and b.key.startswith("dl_rep_") for b in at.get("download_button"))
+
+
+def test_map_screen_modes_run_for_a_real_number(env):
+    from app.analysis import geo
+    from app.analysis.cdr_analysis import load_cdr
+    conn = connect()
+    cid = _user("admin")[1]
+    cd, sites = load_cdr(conn, cid), geo.load_sites(conn)
+    nums = list(cd.dropna(subset=["cell_site_id"]).groupby("a_number").size().sort_values(ascending=False).index[:2])
+    at = page("8_Map")
+    assert not at.exception
+    at.multiselect(key="map_num_ms").set_value(nums).run()
+    assert not at.exception and any("Busiest sites" in h.value for h in at.subheader)
+    at.radio(key="map_mode").set_value("How did one number move?").run()
+    assert not at.exception and any(m.label == "Stops" for m in at.metric)
+    at.radio(key="map_mode").set_value("Who was in the same place?").run()
+    assert not at.exception

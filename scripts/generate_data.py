@@ -269,6 +269,8 @@ class Gen:
                     ch.append({"pid": p["pid"], "old_msisdn": old["msisdn"], "new_msisdn": new["msisdn"],
                                "imei": old["imei"], "time": str(new["from"])})
         self.key["identity_changes"] = ch
+        self.key["people"] = [{"pid": p["pid"], "city": p["city"], "cities": p["cities"], "role": p["role"],
+                               "msisdns": [e["msisdn"] for e in p["ids"]]} for p in self.people]
         by_pid = {p["pid"]: p for p in self.people}
         accts = {}
         for a in self.accounts:

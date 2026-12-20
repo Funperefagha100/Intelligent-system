@@ -6,86 +6,88 @@ Design and development of an investigative analysis system for call and transact
 
 ## What it does
 
-The system simplifies routine analysis and leaves interpretation to the investigator. An authorized user creates or selects a case, uploads call detail records (CDRs) and/or financial records, and the system:
+An authorized user creates a case, uploads call detail records (CDRs) and financial records, and the system:
 
-1. **Validates** each file (format, required columns, basic consistency) without changing it.
-2. **Standardizes** phone numbers, dates, amounts and account numbers, and removes duplicates. Original files are preserved so every processed row traces back to its source file and row.
-3. **Matches entities** (phone numbers, SIMs, handsets, accounts, persons) in three tiers: *confirmed*, *probable* and *needs review*. Uncertain matches go to a verification queue and are never presented as established fact.
-4. **Analyses** call frequency, recurring contacts, payment patterns and timing; builds a link graph; shows cell-site locations where data allow.
-5. **Flags anomalies** (call bursts, SIM changes, structuring-like deposits, rapid pass-through) as *flags for review*. Output highlights patterns; it does not predict criminal conduct.
+1. **Validates** each file (format, required columns, consistency) without changing it.
+2. **Standardizes** phone numbers, dates, amounts and account numbers and removes duplicates. Originals are kept encrypted and untouched; every cleaned row traces back to its file and row.
+3. **Proposes entity matches** in three tiers (confirmed, probable, needs review) with a score and a plain-language reason. The investigator accepts or rejects each one. A phone number is treated as a number, not a person.
+4. **Analyses** contacts, timelines, shared contacts, account summaries and where money went.
+5. **Flags** unusual patterns (call bursts, structuring-like deposits, pass-through chains, unusual profiles) for review.
+6. **Draws a link graph** of numbers and accounts, joined by KYC or investigator-supplied links.
+7. **Maps cell-site locations**: where a number was used, how it moved, who was at the same place and time.
+8. **Exports a PDF report** of what the investigator examined.
 
-A phone number is not treated as a person: MSISDN (number), IMSI (SIM) and IMEI (handset) are separate entities with date ranges.
+Everything the system produces is a proposal for the investigator. It does not establish identity, guilt or intent.
+
+## Quick start (GitHub Codespaces or local Python 3.12)
+
+```bash
+bash scripts/setup_demo.sh          # install, generate dummy data, build demo database, run tests
+streamlit run app/main.py           # open the app (port 8501)
+```
+Demo users (password `Demo@12345`, demo only): `admin`, `supervisor1`, `investigator1`. A demo case `DEMO-001` is preloaded.
+
+To try the upload screen, create a new case and upload the files in `data/synthetic/data/` (`cdr_messy.csv`, `transactions_messy.csv`, and `cdr_missing_column.csv` to see a rejection).
 
 ## Project status
 
 | Area | Status |
 |---|---|
-| Database schema and ERD (`db/schema.sql`, `docs/erd.mermaid`) | Done |
-| Synthetic data generator with planted scenarios (`scripts/generate_data.py`) | Done |
-| Upload validation (`app/ingestion/validate.py`) | Done, tested |
-| Standardization and de-duplication (`app/ingestion/standardize.py`) | Done, tested |
-| Loader, config, DB helpers, encryption, `init_db.py` | Next |
-| Login, roles, case access, audit log | Planned (Phase 1) |
-| CDR and financial analysis, combined link graph, PDF report | Planned (Phase 1) |
-| Entity matching with review queue | Planned (Phase 1) |
-| Cell-site map, IMEI/SIM-change analysis, file encryption, re-run on new records | Planned (Phase 2) |
-| Tabular PDF ingestion, chart and Excel export | Stretch (Phase 3) |
-
-## Quick start (GitHub Codespaces or local Python 3.12)
-
-```bash
-pip install -r requirements.txt
-python scripts/generate_data.py --out data/synthetic     # dummy CDR + financial files
-pytest                                                   # unit tests
-python scripts/check_messy.py --root data/synthetic      # score cleaning against the answer key
-sqlite3 db/investigations.db < db/schema.sql             # create the database
-```
-
-The app itself (`streamlit run app/main.py`) is added in a later step.
+| Database schema and ERD | Done |
+| Synthetic data generator with planted scenarios | Done |
+| Upload validation, standardization, de-duplication, encrypted originals | Done, tested |
+| Entity building and tiered matching with review queue | Done, tested |
+| CDR and financial analysis, anomaly flags | Done, tested |
+| Combined link graph (communities, centrality, paths, interactive export) | Done, tested |
+| Streamlit app: login, roles, cases, upload, review, matching, analysis, graph, flags, audit log | Done, tested (headless) |
+| PDF report | Done, tested |
+| Cell-site analysis and map: locations, movement, who was in the same place | Done, tested |
+| Tabular PDF ingestion | Stretch, Phase 3 |
+| Evaluation with users (time saved, SUS) | To do |
 
 ## Repository layout
 
 ```
 app/
-  main.py, pages/        Streamlit screens (cases, upload, review, matching, analysis, graph, flags, map, reports, audit)
-  core/                  config, database, auth, audit log, encryption
-  ingestion/             validate, standardize, loader
-  matching/              entity building and tiered matching
-  analysis/              CDR, financial, graph, anomalies, geo
-  reports/               PDF report generation
-db/schema.sql            SQLite schema (14 tables)
-scripts/                 generate_data.py, check_messy.py, evaluate.py, init_db.py
-tests/                   pytest suites
-docs/                    ERD, requirements matrix
-data/ storage/           git-ignored: generated data, encrypted originals
+  main.py, ui.py                 home/sign-in and shared UI helpers
+  pages/                         the Streamlit screens (1_Cases ... 10_Audit_Log)
+  core/                          config, db, security, audit, auth
+  ingestion/                     validate, standardize, loader
+  matching/                      entities, matcher
+  analysis/                      cdr_analysis, financial_analysis, anomalies, graph_builder, geo
+  reports/                       pdf_report
+db/schema.sql                    SQLite schema
+scripts/                         generate_data, init_db, run_matching, run_analysis,
+                                 evaluate_* (score against the answer key), check_messy, setup_demo.sh
+tests/                           pytest suites (unit and headless UI tests)
+docs/                            ERD, requirements matrix
 ```
 
-## Synthetic data
+## Evaluation (against the generator's answer key)
 
-`generate_data.py` produces files you upload (`data/`) and an answer key you never load into the app (`eval/`).
-
-- **Planted:** 6 syndicates of 9 people, 2 SIM swaps, 2 reused numbers, 8 multi-hop fund trails, 4 call bursts before large transfers, 2 structuring cases (the threshold used is illustrative), and second accounts under spelling variants.
-- **Messy on purpose:** mixed phone, date and amount formats, lost leading zeros, duplicate rows, blank required values, and a file with a missing required column.
-- Names and numbers are randomly generated; any resemblance to real people is coincidental.
-
-## Evaluation plan
-
-- **Data processing:** duplicate and invalid-row detection against `messy_log.json` (current result: 99.7% recovery with 100% precision on the messy files).
-- **Analysis:** recovery of planted networks and scenarios (precision, recall, F1) against `answer_key.json`.
-- **Efficiency:** time to complete defined tasks versus a manual spreadsheet approach.
-- **Usability:** System Usability Scale (SUS) questionnaire with test users.
+```bash
+python scripts/check_messy.py --root data/synthetic          # cleaning of messy files
+python scripts/evaluate_matching.py --root data/synthetic    # handset links, reused numbers, account holders
+python scripts/evaluate_anomalies.py --root data/synthetic   # bursts, structuring, pass-through, outliers
+python scripts/evaluate_graph.py --root data/synthetic       # recovery of planted networks
+python scripts/evaluate_geo.py --root data/synthetic         # location handling against true cities
+```
+The answer key lives in `data/synthetic/eval/` and is never loaded by the app. Results, including weak ones such as account-holder name matching, are reported as they are.
 
 ## Limitations
 
-- Prototype validated on synthetic data only; validation on real data would require a formal data-sharing agreement with NDLEA.
-- Requirements come from a small questionnaire (two practitioner respondents) and are not statistically representative.
-- International numbers and short codes are rejected rather than guessed; slash dates are read day-first.
-- PDF ingestion is not supported yet.
+- Validated on synthetic data only; validation on real data would need a formal data-sharing agreement with NDLEA.
+- Requirements come from a small questionnaire (two practitioner respondents).
+- International numbers and short codes are rejected rather than guessed; slash dates are read day-first; PDF input is not supported yet.
+- Original files are encrypted; the database itself is not. Keys are kept in a git-ignored file (a real deployment would use a managed vault).
+- A cell site shows a tower's area, not a position, and only the number that started a call has a location; speeds between sites are rough.
+- Detection thresholds (including the 5,000,000 structuring figure) are illustrative and adjustable.
+- Perfect scores on planted patterns reflect clean synthetic data; real records are messier.
 
 ## Ethics and data protection
 
-Built with the Nigeria Data Protection Act in mind: role-based access, case-level restrictions, an audit log of uploads, views and verifications, original files preserved, and a human investigator reviewing every flag and match. False positives are an acknowledged risk; the system supports investigator judgment and does not replace it.
+Built with the Nigeria Data Protection Act in mind: role-based access, case-level restrictions, an audit log of uploads, views and decisions, preserved originals, and a human investigator reviewing every flag and match.
 
 ## Author
 
-_Add names, institution, supervisor and year._
+_Add names, institution: National Open University of Nigeria (NOUN), supervisor: Dr. Adebayo Adegboyega and 2026._
