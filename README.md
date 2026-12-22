@@ -43,7 +43,7 @@ To try the upload screen, create a new case and upload the files in `data/synthe
 | PDF report | Done, tested |
 | Cell-site analysis and map: locations, movement, who was in the same place | Done, tested |
 | Tabular PDF ingestion | Stretch, Phase 3 |
-| Evaluation with users (time saved, SUS) | To do |
+| Evaluation kit: plan, tasks with answer keys, SUS and consent materials, workbook, analysis script | Done; sessions with participants still to run |
 
 ## Repository layout
 
@@ -60,7 +60,7 @@ db/schema.sql                    SQLite schema
 scripts/                         generate_data, init_db, run_matching, run_analysis,
                                  evaluate_* (score against the answer key), check_messy, setup_demo.sh
 tests/                           pytest suites (unit and headless UI tests)
-docs/                            ERD, requirements matrix
+docs/                            ERD, requirements matrix, evaluation_plan.md, evaluation/ (tasks, answer keys, workbook, materials)
 ```
 
 ## Evaluation (against the generator's answer key)
@@ -73,6 +73,10 @@ python scripts/evaluate_graph.py --root data/synthetic       # recovery of plant
 python scripts/evaluate_geo.py --root data/synthetic         # location handling against true cities
 ```
 The answer key lives in `data/synthetic/eval/` and is never loaded by the app. Results, including weak ones such as account-holder name matching, are reported as they are.
+
+## Evaluation with people
+
+See `docs/evaluation_plan.md`. Generate the two datasets, give participants `docs/evaluation/tasks_A.md` / `tasks_B.md`, record results in `docs/evaluation/evaluation_workbook.xlsx`, then run `python scripts/analyze_evaluation.py` for ready-to-paste tables. `python scripts/check_evaluation_tasks.py --root data/evalA` proves the tasks are answerable in the system with the same answers as the key.
 
 ## Limitations
 
