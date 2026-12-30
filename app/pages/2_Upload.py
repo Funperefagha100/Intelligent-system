@@ -23,8 +23,8 @@ ftype_label = st.radio("What kind of file is this?", ["Call records (CDR)", "Fin
 ftype = "CDR" if ftype_label.startswith("Call") else "FINANCIAL"
 req = {"CDR": "a_number, b_number, start_time (optional: duration_sec, record_type, imei, imsi, cell_site_id)",
        "FINANCIAL": "sender_account, beneficiary_account, amount_ngn, txn_time (optional: channel, narration)"}[ftype]
-st.caption(f"Required columns: {req}. Common alternative headers are recognised. PDF is not supported yet.")
-files = st.file_uploader("Choose one or more files", type=["csv", "xlsx"], accept_multiple_files=True, key="files")
+st.caption(f"Required columns: {req}. Common alternative headers are recognised. PDF works for bordered tables only (not scans).")
+files = st.file_uploader("Choose one or more files", type=["csv", "xlsx", "pdf"], accept_multiple_files=True, key="files")
 
 if st.button("Validate and load", key="load_files", disabled=not files):
     for f in files:

@@ -7,14 +7,44 @@ import streamlit as st  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 
 from app import ui  # noqa: E402
+from app.analysis.cdr_analysis import load_cdr  # noqa: E402
 from app.analysis.graph_builder import (build_graph, centrality, communities, community_table,  # noqa: E402
                                         connection_paths, to_pyvis_html)
+from app.analysis.financial_analysis import load_transactions  # noqa: E402
+from app.analysis.link_chart import link_chart_png, top_callers, top_partners  # noqa: E402
 
 conn, user, case = ui.start("Network Graph")
 cid = case["case_id"]
 st.title("Network graph")
-st.caption("Circle = phone number, square = account, colour = group of tightly connected nodes, red outline = has flags. "
-           "Dashed lines are links or matches rather than observed calls/transfers. " + ui.PROPOSAL_NOTE)
+LEGEND = ("Circle = phone number, square = account, colour = group of tightly connected nodes, red outline = has flags. "
+           "Dashed lines are links or matches rather than observed calls/transfers. ")
+st.caption(ui.PROPOSAL_NOTE)
+
+st.subheader("Link chart: contacts and money")
+numbers = ui.top_numbers(conn, cid)
+# start on the number that receives the most records, usually the subscriber the CDR was requested for
+busiest = conn.execute("SELECT b_number FROM cdr_records WHERE case_id=? GROUP BY b_number "
+                       "ORDER BY COUNT(*) DESC LIMIT 1", (cid,)).fetchone()
+start = numbers.index(busiest[0]) if busiest and busiest[0] in numbers else None
+subscriber = st.selectbox("Subscriber number", numbers, index=start, key="lc_number")
+account = st.selectbox("Account", ui.top_accounts(conn, cid), index=None, key="lc_account")
+masked = st.checkbox("Mask numbers", True, key="lc_mask")
+if subscriber or account:
+    n = 8 if subscriber and account else 10
+    callers = top_callers(load_cdr(conn, cid, [subscriber]), subscriber, n) if subscriber else None
+    partners = top_partners(load_transactions(conn, cid), account, n) if account else None
+    if not sum(len(t) for t in (callers, partners) if t is not None):
+        st.caption("No calls, SMS or transfers for this selection.")
+    else:
+        png = link_chart_png(callers, subscriber or "", masked, partners, account or "")
+        st.image(png)
+        st.download_button("Download chart (PNG)", png, file_name=f"{case['case_ref']}_link_chart.png",
+                           mime="image/png", key="lc_download")
+        if masked:
+            with st.expander("Alias key (not included in the downloaded chart)"):
+                for table in (callers, partners):
+                    if table is not None and len(table):
+                        ui.table(table)
 
 with st.sidebar:
     st.subheader("Graph options")
@@ -26,6 +56,8 @@ with st.sidebar:
 mode_key = {"Only ones I accepted": "accepted", "Accepted + system-confirmed": "confirmed+accepted",
             "All suggestions": "all", "None": "none"}[mode]
 
+st.subheader("Interactive network graph")
+st.caption(LEGEND)
 scope = st.radio("Scope", ["Around numbers/accounts I select", "Whole case"], horizontal=True, key="g_scope")
 nums, accs, depth = [], [], 1
 if scope.startswith("Around"):

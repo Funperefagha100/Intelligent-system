@@ -51,3 +51,4 @@ Answer: ______________________________
 Use cell_sites.csv. In which area (city) was 2348073275601 mainly used (calls it started)? On how many different days was 2348073275601 at the same cell site as 2348058491430 within 30 minutes of each other?
 
 Answer: ______________________________
+

@@ -1,4 +1,5 @@
 """Home: sign in, workflow overview, (admin) user management.   Run:  streamlit run app/main.py"""
+import os
 import sys
 from pathlib import Path
 
@@ -7,9 +8,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import streamlit as st  # noqa: E402
 
 from app import ui  # noqa: E402
-from app.core import auth, config, db  # noqa: E402
+from app.core import auth, bootstrap, config, db  # noqa: E402
 
 st.set_page_config(page_title="Investigative Analysis System", layout="wide")
+
+
+def _secret(name: str) -> str:
+    try:
+        return str(st.secrets.get(name, "")) or os.environ.get(name, "")
+    except FileNotFoundError:  # no secrets file (local run)
+        return os.environ.get(name, "")
+
+
+@st.cache_resource(show_spinner="Setting up the demo (first start only)...")
+def _first_start(password: str, key: str) -> str:
+    if key:
+        os.environ["INVESTIGATOR_KEY"] = key
+    return bootstrap.seed_if_empty(password)
+
+
+setup_problem = _first_start(_secret("DEMO_PASSWORD"), _secret("INVESTIGATOR_KEY"))
 conn = db.init_db()
 st.title("Investigative Analysis System")
 st.caption("Prototype for call and transaction record analysis. Dummy data only.")
@@ -17,7 +35,7 @@ st.caption("Prototype for call and transaction record analysis. Dummy data only.
 user = st.session_state.get("user")
 if not user:
     if not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
-        st.error("No users exist yet. Run `python scripts/init_db.py --reset --reference data/synthetic/data --demo` first.")
+        st.error("No users exist yet. " + (setup_problem or "Run `bash scripts/setup_demo.sh` first."))
         st.stop()
     with st.form("login"):
         st.subheader("Sign in")

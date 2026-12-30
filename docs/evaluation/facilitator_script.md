@@ -5,6 +5,7 @@
 - [ ] Datasets generated: `python scripts/generate_data.py --seed 42 --out data/evalA` and `--seed 43 --out data/evalB`.
 - [ ] Task sheets printed: `tasks_A.md`, `tasks_B.md` (participants). Answer keys: `answers_A.md`, `answers_B.md` (you only).
 - [ ] Excel folders ready, one per dataset: `cdr_messy.csv`, `transactions_messy.csv`, `kyc_links.csv`, `cell_sites.csv`, `accounts.csv` from `data/evalA/data/` or `data/evalB/data/`. Excel or LibreOffice installed; internet and other tools closed.
+- [ ] Run sessions on a local copy or Codespace, not Streamlit Community Cloud: a restart there could erase a participant's case mid-session.
 - [ ] System ready: `bash scripts/setup_demo.sh` then `streamlit run app/main.py`. The demo case DEMO-001 exists for the walkthrough. Load cell sites once (done by setup). The participant creates a **new case** (for example EVAL-P01) and uploads the messy files and the KYC file themselves.
 - [ ] Stopwatch, printed consent and questionnaire pages, workbook open on your laptop (`evaluation_workbook.xlsx`).
 - [ ] Group assigned (see the Participants sheet): which tool first, which dataset with which tool.
@@ -15,7 +16,7 @@
 
 **2. Say this:** "We are testing the tools, not you. Some tasks are hard on purpose. Work on your own and say DONE when you have an answer. You may skip a task. Each task stops at 10 minutes. Please work as you normally would; do not think aloud."
 
-**3. If the system comes first: walkthrough (10 min).** On DEMO-001 show: open a case, upload a file, Data Review, Analysis (top contacts), Flags, Network Graph. Then let the participant click around for 2 minutes. Do not demonstrate the exact tasks.
+**3. If the system comes first: walkthrough (10 min).** On DEMO-001 show: open a case, upload a file, Data Review, Analysis (top contacts), Flags, Network Graph (the link chart at the top, then the interactive graph). Show that the chart uses aliases (C01, A01): untick **Mask numbers** or open the alias key to see the actual numbers. Then let the participant click around for 2 minutes. Do not demonstrate the exact tasks.
 
 **4. Condition 1, tasks T1 to T6.** For each task: give the sheet, say "start", start the stopwatch. Stop at DONE or at 10:00. Write the seconds down at once. Do not hint. Record help requests in Notes. Mark the answer later, from the answer key, before looking at the times.
 

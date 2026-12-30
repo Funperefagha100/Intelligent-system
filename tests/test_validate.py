@@ -38,7 +38,7 @@ def test_header_aliases_and_case():
 
 
 @pytest.mark.parametrize("name,data,msg", [
-    ("x.pdf", b"%PDF-1.4", "PDF"), ("x.txt", b"hello", "Unsupported"),
+    ("x.pdf", b"%PDF-1.4", "could not be read"), ("x.txt", b"hello", "Unsupported"),
     ("x.csv", b"", "no data"), ("x.csv", b"a_number,b_number,start_time\n", "no data"),
 ])
 def test_rejected_inputs(name, data, msg):
@@ -62,3 +62,16 @@ def test_excel_upload():
 def test_originals_are_not_modified():
     r = validate_upload(b"a_number,b_number,start_time\n +2348031234567 ,x,y\n", "x.csv", "CDR")
     assert r.df.loc[0, "b_number"] == "x"          # no cleaning at this stage
+
+
+def test_pdf_table_is_read():
+    import io
+
+    from reportlab.platypus import SimpleDocTemplate, Table
+
+    buf = io.BytesIO()
+    rows = [["a_number", "b_number", "start_time"], ["08030000001", "08030000002", "2026-01-01 10:00:00"]]
+    SimpleDocTemplate(buf).build([Table(rows, style=[("GRID", (0, 0), (-1, -1), 1, "black")])])
+    res = validate_upload(buf.getvalue(), "calls.pdf", "CDR")
+    assert res.ok, res.errors
+    assert res.df["a_number"].tolist() == ["08030000001"]

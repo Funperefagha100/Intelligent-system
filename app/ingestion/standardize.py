@@ -31,7 +31,7 @@ DATE_FORMATS = [
     "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M",
     "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M",
     "%d-%b-%Y %I:%M %p", "%d-%b-%Y %H:%M",
-    "%d/%m/%Y", "%Y-%m-%d",
+    "%d/%m/%Y", "%Y-%m-%d", "%d %b %Y %H:%M:%S",
 ]
 
 
@@ -73,6 +73,8 @@ def parse_amount(raw) -> float | None:
 def standardize_account(raw) -> str | None:
     if raw is None:
         return None
+    if str(raw).startswith(("NAME:", "PARTIAL:")):  # statement counterparty with no full account number
+        return str(raw)
     s = re.sub(r"\.0+$", "", str(raw).strip())  # spreadsheet "742761707.0"
     d = re.sub(r"\D", "", s)
     if not 6 <= len(d) <= 10:
@@ -188,7 +190,34 @@ def standardize_cdr(df: pd.DataFrame):
     rep.phones_reformatted = int((raw_a[ok] != out["a_number"][ok]).sum() + (raw_b[ok] != out["b_number"][ok]).sum())
     rep.dates_reformatted = int((~raw_t[ok].str.fullmatch(ISO_FULL)).sum())
     key = ["a_number", "b_number", "start_time", "duration_sec", "record_type", "imei", "imsi", "cell_site_id"]
-    return _finish(df, out, bad, reasons, key, rep)
+    clean, rep = _finish(df, out, bad, reasons, key, rep)
+    if "leg" in df:
+        clean = _merge_sms_legs(clean, df.set_index("source_row")["leg"], rep)
+    return clean, rep
+
+
+def _merge_sms_legs(clean: pd.DataFrame, leg: pd.Series, rep, window_sec: int = 5) -> pd.DataFrame:
+    """One SMS recorded by both sides: pair an Originating with a Terminating row (same numbers, at most
+    `window_sec` apart, each used once) and keep the Originating one. Calls are left alone."""
+    sms = clean[clean["record_type"] == "SMS"].assign(t=lambda d: pd.to_datetime(d["start_time"]),
+                                                      leg=lambda d: d["source_row"].map(leg).str.lower())
+    drop = {}
+    for _, g in sms.groupby(["a_number", "b_number"]):
+        sent = [(r.t, r.source_row) for r in g[g["leg"] == "originating"].sort_values("t").itertuples()]
+        for r in g[g["leg"] == "terminating"].sort_values("t").itertuples():
+            near = [(abs((r.t - t).total_seconds()), row, t) for t, row in sent]
+            near = [n for n in near if n[0] <= window_sec]
+            if near:
+                _, row, t = min(near)
+                drop[r.source_row] = row
+                sent.remove((t, row))
+    if drop:
+        more = pd.DataFrame({"source_row": list(drop), "duplicate_of": list(drop.values())})
+        rep.duplicates = pd.concat([rep.duplicates, more], ignore_index=True)
+        rep.duplicates_removed += len(drop)
+        clean = clean[~clean["source_row"].isin(drop)].reset_index(drop=True)
+        rep.rows_clean = len(clean)
+    return clean
 
 
 # ---------------------------------------------------------------- financial
@@ -213,6 +242,9 @@ def standardize_transactions(df: pd.DataFrame):
 
     chan, narr = _col(df, "channel"), _col(df, "narration")
     out["channel"], out["narration"] = chan.where(chan != "", None), narr.where(narr != "", None)
+
+    skip = _col(df, "skip_reason")
+    reasons = reasons.where(skip == "", skip)
 
     bad = reasons != ""
     ok = ~bad
