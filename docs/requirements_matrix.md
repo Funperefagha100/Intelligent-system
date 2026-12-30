@@ -12,7 +12,7 @@ Priorities below follow the questionnaire summary; **check each against the orig
 | Upload multiple files | Must | Done | Upload page |
 | Select specific numbers / accounts | Must | Done | Analysis, Graph, Reports pages |
 | Accept CSV, Excel | Must | Done | `validate.py` |
-| Accept PDF | Must | Planned (Phase 3) | rejected with a clear message today |
+| Accept PDF | Must | Done (bordered tables) | `validate.py`; scanned pages not read |
 | Detailed analytical reports | Must | Done | `pdf_report.py`, Reports page |
 | Retrieve and continue existing cases | Must | Done | Cases page |
 | Encryption of stored data | Must | Partly: originals encrypted; database is not | `security.py` |

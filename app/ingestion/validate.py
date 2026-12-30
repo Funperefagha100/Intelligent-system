@@ -17,9 +17,16 @@ import re
 from dataclasses import dataclass, field
 
 import pandas as pd
+import pdfplumber
+
+from app.ingestion.adapters import adapt
+
+class PdfLayoutError(ValueError):
+    pass
+
 
 MAX_BYTES = 50 * 1024 * 1024
-ALLOWED_EXT = {".csv", ".xlsx"}
+ALLOWED_EXT = {".csv", ".xlsx", ".pdf"}
 
 SCHEMAS = {
     "CDR": {
@@ -65,10 +72,30 @@ class ValidationResult:
     renamed_columns: dict = field(default_factory=dict)
     stats: dict = field(default_factory=dict)
     df: pd.DataFrame | None = None
+    extras: dict = field(default_factory=dict)
 
 
 def normalise_header(h: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(h).strip().lower()).strip("_")
+
+
+def _read_pdf(data: bytes) -> pd.DataFrame:
+    """Tables with drawn cell borders, one column layout across pages. Scanned pages are not read."""
+    header, rows = None, []
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        for page in pdf.pages:
+            for table in page.extract_tables():
+                table = [[" ".join(str(c or "").split()) for c in row] for row in table]
+                if header is None:
+                    header, table = table[0], table[1:]
+                elif table and table[0] == header:
+                    table = table[1:]
+                if table and len(table[0]) != len(header):
+                    raise PdfLayoutError
+                rows += [r for r in table if any(r)]
+    if header is None:
+        raise PdfLayoutError
+    return pd.DataFrame(rows, columns=header)
 
 
 def _read(data: bytes, ext: str) -> pd.DataFrame:
@@ -77,6 +104,8 @@ def _read(data: bytes, ext: str) -> pd.DataFrame:
             return pd.read_csv(io.BytesIO(data), dtype=str, keep_default_na=False, encoding="utf-8-sig")
         except UnicodeDecodeError:
             return pd.read_csv(io.BytesIO(data), dtype=str, keep_default_na=False, encoding="latin-1")
+    if ext == ".pdf":
+        return _read_pdf(data)
     return pd.read_excel(io.BytesIO(data), dtype=str, keep_default_na=False, engine="openpyxl")
 
 
@@ -88,17 +117,24 @@ def validate_upload(data: bytes, filename: str, file_type: str) -> ValidationRes
         return res
 
     ext = os.path.splitext(filename)[1].lower()
-    if ext == ".pdf":
-        res.errors.append("PDF upload is not supported yet. Export the records as CSV or Excel (.xlsx).")
-    elif ext not in ALLOWED_EXT:
-        res.errors.append(f"Unsupported file type '{ext or 'none'}'. Allowed: .csv, .xlsx.")
+    if ext not in ALLOWED_EXT:
+        res.errors.append(f"Unsupported file type '{ext or 'none'}'. Allowed: .csv, .xlsx, .pdf.")
     if len(data) > MAX_BYTES:
         res.errors.append(f"File is larger than {MAX_BYTES // (1024 * 1024)} MB.")
     if res.errors:
         return res
 
     try:
-        df = _read(data, ext)
+        adapted = adapt(data, file_type) if ext == ".xlsx" else None
+        if adapted:
+            df, res.extras, notes = adapted
+            res.warnings.extend(notes)
+        else:
+            df = _read(data, ext)
+    except PdfLayoutError:
+        res.errors.append("No usable table found in the PDF. It needs bordered tables with the same columns on "
+                          "every page; scanned pages are not read. Export as CSV or Excel instead.")
+        return res
     except pd.errors.EmptyDataError:
         res.errors.append("The file has no data rows.")
         return res
@@ -112,6 +148,8 @@ def validate_upload(data: bytes, filename: str, file_type: str) -> ValidationRes
     # normalise headers, then map known aliases (only to columns this file type uses)
     schema = SCHEMAS[file_type]
     known = set(schema["required"]) | set(schema["optional"])
+    if res.extras:
+        known |= {"skip_reason", "sheet", "excel_row", "leg"}
     new_cols, seen = [], set()
     for original in df.columns:
         name = normalise_header(original)

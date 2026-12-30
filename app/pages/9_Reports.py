@@ -29,9 +29,11 @@ statuses = c[0].multiselect("Include flags that are", ["unreviewed", "relevant",
                             default=["unreviewed", "relevant"], key="rep_status")
 graph = c[1].checkbox("Include link graph", True, key="rep_graph")
 
+mask = st.checkbox("Mask numbers in link charts (alias key printed below each)", True, key="rep_mask")
+
 if st.button("Generate report", key="gen_report"):
     with st.spinner("Building the PDF..."):
-        path, rid = build_report(conn, cid, user, mode=mode, numbers=nums, accounts=accs, include_graph=graph,
+        path, rid = build_report(conn, cid, user, mode=mode, numbers=nums, accounts=accs, include_graph=graph, mask_charts=mask,
                                  flag_statuses=tuple(statuses))
     st.success(f"Report #{rid} created: {path.name}")
 

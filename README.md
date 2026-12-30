@@ -29,6 +29,31 @@ Demo users (password `Demo@12345`, demo only): `admin`, `supervisor1`, `investig
 
 To try the upload screen, create a new case and upload the files in `data/synthetic/data/` (`cdr_messy.csv`, `transactions_messy.csv`, and `cdr_missing_column.csv` to see a rejection).
 
+## Accepted files
+
+CSV, Excel and PDF (bordered tables only, not scans) with the standard column names. Two Excel layouts are also recognised:
+
+- **CDR export** (`ORIGINATING_NUMBER`, `CDR_TS`, ...): site coordinates and subscriber names are taken from the file. Location and IMEI are the caller's. An SMS recorded by both sides within 5 seconds is counted once; calls are not merged.
+- **Bank/wallet statement** (account block, then `Trans. Date`, `Debit`, `Credit`): only transfers that name a counterparty are loaded. Without a full account number the counterparty is labelled `NAME:` or `PARTIAL:`, which is not proof of identity.
+
+## Link charts
+
+**Network Graph** shows the top contacts (both directions) and money counterparties of a chosen number or account, above the interactive graph. The PDF report includes the same charts, masked by default (masking covers the charts only).
+
+## Deploy to Streamlit Community Cloud (synthetic data only)
+
+1. Push this repository to GitHub. Never commit `data/`, `storage/` or `*.db`.
+2. Create the app with main file `app/main.py` and Python 3.12.
+3. Under Advanced settings, add secrets:
+
+```toml
+DEMO_PASSWORD = "choose-a-long-password"
+INVESTIGATOR_KEY = "output of the command below"
+```
+`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+
+The first start creates the users and demo case. The database and uploads are not guaranteed to survive a restart or redeploy.
+
 ## Project status
 
 | Area | Status |
@@ -42,7 +67,7 @@ To try the upload screen, create a new case and upload the files in `data/synthe
 | Streamlit app: login, roles, cases, upload, review, matching, analysis, graph, flags, audit log | Done, tested (headless) |
 | PDF report | Done, tested |
 | Cell-site analysis and map: locations, movement, who was in the same place | Done, tested |
-| Tabular PDF ingestion | Stretch, Phase 3 |
+| Tabular PDF ingestion (bordered tables) | Done, tested |
 | Evaluation kit: plan, tasks with answer keys, SUS and consent materials, workbook, analysis script | Done; sessions with participants still to run |
 
 ## Repository layout
@@ -82,9 +107,9 @@ See `docs/evaluation_plan.md`. Generate the two datasets, give participants `doc
 
 - Validated on synthetic data only; validation on real data would need a formal data-sharing agreement with NDLEA.
 - Requirements come from a small questionnaire (two practitioner respondents).
-- International numbers and short codes are rejected rather than guessed; slash dates are read day-first; PDF input is not supported yet.
+- International numbers and short codes are rejected rather than guessed; slash dates are read day-first; PDF input needs bordered tables; scanned pages are not read.
 - Original files are encrypted; the database itself is not. Keys are kept in a git-ignored file (a real deployment would use a managed vault).
-- A cell site shows a tower's area, not a position, and only the number that started a call has a location; speeds between sites are rough.
+- A cell site shows a tower's area, not a position, and only the number that started a call or SMS has a location; speeds between sites are rough.
 - Detection thresholds (including the 5,000,000 structuring figure) are illustrative and adjustable.
 - Perfect scores on planted patterns reflect clean synthetic data; real records are messier.
 
@@ -94,4 +119,4 @@ Built with the Nigeria Data Protection Act in mind: role-based access, case-leve
 
 ## Author
 
-_Add names, institution: National Open University of Nigeria (NOUN), supervisor: Dr. Adebayo Adegboyega and 2026._
+_Add names, institution, supervisor and year._

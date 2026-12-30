@@ -35,6 +35,7 @@ from app.analysis.anomalies import Params  # noqa: E402
 from app.analysis.cdr_analysis import load_cdr, top_contacts  # noqa: E402
 from app.analysis.financial_analysis import account_summary, follow_the_money, load_transactions  # noqa: E402
 from app.analysis import geo  # noqa: E402
+from app.analysis.link_chart import link_chart_png, top_callers, top_partners  # noqa: E402
 from app.analysis.graph_builder import KIND_COLOR, PALETTE, build_graph, communities  # noqa: E402
 from app.core import config  # noqa: E402
 from app.core.audit import log_action  # noqa: E402
@@ -183,6 +184,30 @@ def _matches(conn, case_id, w):
     return out
 
 
+def _link_charts(conn, case_id, numbers, accounts, masked, w):
+    """One chart per selected number and account (first 3 of each), plus one combining the first of both."""
+    cdr = load_cdr(conn, case_id, numbers) if numbers else None
+    txn = load_transactions(conn, case_id) if accounts else None
+    wanted = [(num, "") for num in numbers[:3]] + [("", acc) for acc in accounts[:3]]
+    if numbers and accounts:
+        wanted.insert(0, (numbers[0], accounts[0]))
+    out = []
+    for num, acc in wanted:
+        n = 8 if num and acc else 10
+        callers = top_callers(cdr, num, n) if num else None
+        partners = top_partners(txn, acc, n) if acc else None
+        tables = [t for t in (callers, partners) if t is not None and len(t)]
+        if not tables:
+            continue
+        image = io.BytesIO(link_chart_png(callers, num, masked, partners, acc))
+        out.append(KeepTogether([P("Selection: " + ", ".join(x for x in (num, acc) if x), CAP),
+                                 Image(image, width=w, height=w * 7.8 / 10.8)]))
+        if masked:
+            out.append(_table([["Alias", "Number or account"]] +
+                              [[r.alias, r.number] for t in tables for r in t.itertuples()], [w * .15, w * .85]))
+    return out or [P("No calls or transfers to chart for this selection.", CAP)]
+
+
 def _graph_image(conn, case_id, numbers, accounts, depth):
     G = build_graph(conn, case_id, numbers=numbers or None, accounts=accounts or None, depth=depth,
                     include_matches="accepted")
@@ -244,7 +269,7 @@ def _methods(w):
 
 # ------------------------------------------------------------------ main entry
 def build_report(conn, case_id: int, user: dict, *, mode: str = "COMBINED", numbers=None, accounts=None,
-                 include_graph: bool = True, flag_statuses=("relevant", "unreviewed"), graph_depth: int = 2,
+                 include_graph: bool = True, mask_charts: bool = True, flag_statuses=("relevant", "unreviewed"), graph_depth: int = 2,
                  out_dir=None):
     if mode not in ("CDR", "FINANCIAL", "COMBINED"):
         raise ValueError("mode must be CDR, FINANCIAL or COMBINED")
@@ -280,6 +305,9 @@ def build_report(conn, case_id: int, user: dict, *, mode: str = "COMBINED", numb
         n += 1
     if accounts:
         story += [P(f"{n}. Financial records: selected accounts", H2)] + _money(conn, case_id, accounts, w)
+        n += 1
+    if numbers or accounts:
+        story += [P(f"{n}. Link charts", H2)] + _link_charts(conn, case_id, numbers, accounts, mask_charts, w)
         n += 1
     story += [P(f"{n}. Flags for review", H2)] + _flags(conn, case_id, set(flag_statuses), set(numbers + accounts), w)
     n += 1

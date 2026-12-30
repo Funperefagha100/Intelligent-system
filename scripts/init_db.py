@@ -5,6 +5,7 @@ Create the database, seed demo users, optionally load reference data and a demo 
     python scripts/init_db.py --reset --reference data/synthetic/data --demo
 """
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -23,7 +24,7 @@ USERS = [("admin", "admin"), ("supervisor1", "supervisor"), ("investigator1", "i
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reset", action="store_true", help="delete and recreate the database")
-    ap.add_argument("--password", default="Demo@12345", help="password for the demo users")
+    ap.add_argument("--password", default=os.environ.get("DEMO_PASSWORD", "Demo@12345"), help="password for the demo users")
     ap.add_argument("--reference", help="folder with the generated data files (cell_sites.csv ...)")
     ap.add_argument("--demo", action="store_true", help="create DEMO-001 and load the clean synthetic files")
     a = ap.parse_args()

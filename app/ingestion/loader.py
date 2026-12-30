@@ -68,6 +68,29 @@ def create_case(conn, case_ref: str, title: str, user_id: int) -> int:
     return case_id
 
 
+# ------------------------------------------------------------------ extras carried inside some exports
+def _save_extras(conn, case_id: int, file_id: int, extras: dict) -> None:
+    """Cell sites, account holders and subscriber names. Runs inside the upload transaction."""
+    if "sites" in extras:
+        conn.executemany("INSERT OR IGNORE INTO cell_sites (site_id, latitude, longitude, area) VALUES (?,?,?,?)",
+                         _rows(extras["sites"], ["site_id", "latitude", "longitude", "area"]))
+    if "accounts" in extras:
+        for number, bank, holder in _rows(extras["accounts"], ["account_number", "bank", "holder_name"]):
+            number = standardize_account(number)
+            if number and not conn.execute("SELECT 1 FROM accounts WHERE case_id=? AND account_number=?",
+                                           (case_id, number)).fetchone():
+                conn.execute("INSERT INTO accounts (case_id, account_number, bank, holder_name) VALUES (?,?,?,?)",
+                             (case_id, number, bank, holder))
+    if "names" in extras and len(extras["names"]):
+        names = extras["names"].assign(msisdn=extras["names"]["msisdn"].map(standardize_phone)).dropna()
+        # one undated name per number: undated alternatives would look like a number changing hands
+        have = {r[0] for r in conn.execute("SELECT msisdn FROM subscriber_registrations WHERE case_id=?", (case_id,))}
+        for msisdn, g in names.groupby("msisdn"):
+            if msisdn not in have:
+                conn.execute("INSERT INTO subscriber_registrations (case_id, msisdn, subscriber_name, source_file_id) "
+                             "VALUES (?,?,?,?)", (case_id, msisdn, g["name"].mode().iat[0], file_id))
+
+
 # ------------------------------------------------------------------ uploads
 def ingest_upload(conn, case_id: int, user_id: int, data: bytes, filename: str, file_type: str,
                   storage_dir=None) -> IngestResult:
@@ -92,6 +115,8 @@ def ingest_upload(conn, case_id: int, user_id: int, data: bytes, filename: str, 
     warnings = list(val.warnings)
     if file_type == "CDR":
         known = {r[0] for r in conn.execute("SELECT site_id FROM cell_sites")}
+        if "sites" in val.extras:
+            known |= set(val.extras["sites"]["site_id"])
         unknown = clean["cell_site_id"].notna() & ~clean["cell_site_id"].isin(known)
         if unknown.any():
             warnings.append(f"{int(unknown.sum())} row(s) reference cell sites not in the cell-site table; "
@@ -111,6 +136,7 @@ def ingest_upload(conn, case_id: int, user_id: int, data: bytes, filename: str, 
                 (case_id, file_type, filename, val.sha256, str(path), rep.rows_in, "passed", notes, user_id),
             ).lastrowid
             clean = clean.assign(case_id=case_id, file_id=file_id)
+            _save_extras(conn, case_id, file_id, val.extras)
             if file_type == "CDR":
                 cols = ["case_id", "file_id", "source_row", "a_number", "b_number", "start_time",
                         "duration_sec", "record_type", "imei", "imsi", "cell_site_id"]
